@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 
 /// Add (existing == nil) or edit a credential.
 struct CredentialFormView: View {
@@ -12,6 +13,8 @@ struct CredentialFormView: View {
     @State private var password: String
     @State private var url: String
     @State private var note: String
+    @State private var attachments: [Attachment]
+    @State private var pickerItems: [PhotosPickerItem] = []
     @State private var showPassword = false
     @State private var showingGenerator = false
     @State private var errorMessage: String?
@@ -23,6 +26,7 @@ struct CredentialFormView: View {
         _password = State(initialValue: existing?.password ?? "")
         _url = State(initialValue: existing?.url ?? "")
         _note = State(initialValue: existing?.note ?? "")
+        _attachments = State(initialValue: existing?.attachments ?? [])
     }
 
     private var canSave: Bool {
@@ -75,6 +79,8 @@ struct CredentialFormView: View {
                     TextField("Ghi chú", text: $note, axis: .vertical)
                         .lineLimit(3...6)
                         .autocorrectionDisabled()
+
+                    attachmentsEditor
                 }
             }
             .navigationTitle(existing == nil ? "Thêm tài khoản" : "Sửa tài khoản")
@@ -122,6 +128,64 @@ struct CredentialFormView: View {
         }
     }
 
+    @ViewBuilder
+    private var attachmentsEditor: some View {
+        if !attachments.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(attachments) { attachment in
+                        if let image = UIImage(data: attachment.data) {
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 80, height: 80)
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                                .overlay(alignment: .topTrailing) {
+                                    Button {
+                                        attachments.removeAll { $0.id == attachment.id }
+                                    } label: {
+                                        Image(systemName: "xmark.circle.fill")
+                                            .symbolRenderingMode(.palette)
+                                            .foregroundStyle(.white, .red)
+                                            .font(.title3)
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .accessibilityLabel("Xoá hình ảnh")
+                                    .offset(x: 6, y: -6)
+                                }
+                        }
+                    }
+                }
+                .padding(.vertical, 8)
+                .padding(.horizontal, 6)
+            }
+        }
+        PhotosPicker(
+            selection: $pickerItems,
+            maxSelectionCount: max(1, Attachment.maxCount - attachments.count),
+            matching: .images
+        ) {
+            Label("Đính kèm hình ảnh (vd: mã QR)", systemImage: "qrcode")
+        }
+        .disabled(attachments.count >= Attachment.maxCount)
+        .onChange(of: pickerItems) { _, items in
+            guard !items.isEmpty else { return }
+            Task {
+                for item in items {
+                    guard attachments.count < Attachment.maxCount else { break }
+                    if let data = try? await item.loadTransferable(type: Data.self),
+                       let attachment = Attachment.make(from: data) {
+                        attachments.append(attachment)
+                    }
+                }
+                pickerItems = []
+            }
+        }
+        Text("Tối đa \(Attachment.maxCount) hình. Ảnh được mã hoá cùng dữ liệu trong ứng dụng.")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+    }
+
     private func save() {
         var item = existing ?? Credential()
         item.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -131,6 +195,7 @@ struct CredentialFormView: View {
         item.url = trimmedURL.isEmpty ? nil : trimmedURL
         let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
         item.note = trimmedNote.isEmpty ? nil : trimmedNote
+        item.attachments = attachments.isEmpty ? nil : attachments
 
         do {
             try vault.upsert(item)
