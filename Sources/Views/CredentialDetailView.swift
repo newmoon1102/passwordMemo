@@ -7,6 +7,7 @@ struct CredentialDetailView: View {
     @State private var isPasswordRevealed = false
     @State private var showingEdit = false
     @State private var toastMessage: String?
+    @State private var viewingAttachment: Attachment?
 
     /// Fixed-length mask so the real password length is not revealed.
     private let maskedPassword = "••••••••••"
@@ -73,6 +74,31 @@ struct CredentialDetailView: View {
                 }
             }
 
+            if let attachments = item.attachments, !attachments.isEmpty {
+                Section("Hình ảnh đính kèm") {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 12) {
+                            ForEach(attachments) { attachment in
+                                if let image = UIImage(data: attachment.data) {
+                                    Button {
+                                        viewingAttachment = attachment
+                                    } label: {
+                                        Image(uiImage: image)
+                                            .resizable()
+                                            .scaledToFill()
+                                            .frame(width: 110, height: 110)
+                                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .accessibilityLabel("Xem hình ảnh")
+                                }
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+            }
+
             Section {
                 Text("Cập nhật: \(item.updatedAt.formatted(date: .abbreviated, time: .shortened))")
                     .font(.footnote)
@@ -90,6 +116,10 @@ struct CredentialDetailView: View {
         }
         .sheet(isPresented: $showingEdit) {
             CredentialFormView(existing: item)
+                .privacyShielded()
+        }
+        .fullScreenCover(item: $viewingAttachment) { attachment in
+            AttachmentViewer(attachment: attachment)
                 .privacyShielded()
         }
         .overlay(alignment: .bottom) {
@@ -114,6 +144,34 @@ struct CredentialDetailView: View {
             if toastMessage == message {
                 toastMessage = nil
             }
+        }
+    }
+}
+
+/// Full-screen image on a white background (keeps QR codes easy to scan).
+private struct AttachmentViewer: View {
+    let attachment: Attachment
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            Color.white.ignoresSafeArea()
+            if let image = UIImage(data: attachment.data) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.largeTitle)
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(.white, .gray)
+                    .padding()
+            }
+            .accessibilityLabel("Đóng")
         }
     }
 }
