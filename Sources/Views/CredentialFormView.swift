@@ -15,6 +15,7 @@ struct CredentialFormView: View {
     @State private var note: String
     @State private var attachments: [Attachment]
     @State private var pickerItems: [PhotosPickerItem] = []
+    @State private var showingCamera = false
     @State private var showPassword = false
     @State private var showingGenerator = false
     @State private var errorMessage: String?
@@ -179,6 +180,24 @@ struct CredentialFormView: View {
                     }
                 }
                 pickerItems = []
+            }
+        }
+        if CameraPicker.isAvailable {
+            Button {
+                showingCamera = true
+            } label: {
+                Label("Chụp ảnh bằng camera", systemImage: "camera")
+            }
+            .disabled(attachments.count >= Attachment.maxCount)
+            .fullScreenCover(isPresented: $showingCamera) {
+                CameraPicker { data in
+                    if attachments.count < Attachment.maxCount,
+                       let attachment = Attachment.make(from: data) {
+                        attachments.append(attachment)
+                    }
+                }
+                .ignoresSafeArea()
+                .privacyShielded()
             }
         }
         Text("Tối đa \(Attachment.maxCount) hình. Ảnh được mã hoá cùng dữ liệu trong ứng dụng.")
